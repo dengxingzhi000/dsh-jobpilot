@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "JobPilot job assistant",
+    "description": "JobPilot job assistant turns a vague job idea and career profile into a structured brief with roles, queries, cities, salary floor and scoring weights. It uses DeepSeek Harness computer use in a real browser to search jobs, read JDs and score 0–100 with per-dimension evidence and gaps, then helps you communicate and apply only after explicit confirmation.\n\nThe left sidebar JobPilot 求职助手 page is the only entry point (the old composer/New Session launcher is removed). Inside the page you can upload a resume, edit the career profile, shape and confirm a brief, and review progress.\n\nResume Center: upload PDF/DOCX/TXT/MD (parsed locally), split by heading into chunks with 128-dim embeddings, extract name/contact/years/education/skills basics; the resume feeds matching and shows evidence chunks.\n\nTools: jobpilot_profile, jobpilot_plan, jobpilot_match, jobpilot_track, jobpilot_guide, jobpilot_site, jobpilot_resume.\n\nLimits: operates only visible, logged-in browser pages; no bypassing login, captcha or platform controls; no bulk sending; every message or application needs explicit user confirmation. Match scores are evidence similarity, not hiring probability.",
+    "detail": "docs/DETAIL.md"
+  }
+}

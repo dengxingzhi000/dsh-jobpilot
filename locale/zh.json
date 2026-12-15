@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "JobPilot 求职助手",
+    "description": "JobPilot 求职助手把模糊求职想法和职业描述变成含岗位方向、搜索词、城市、薪资底线和评分权重的详细需求；用 DeepSeek Harness 的 computer use 在真实浏览器里搜索岗位、读取 JD 并给出 0–100 匹配分、逐维度依据和缺口；经你逐条确认后，协助沟通与投递并跟踪进度。\n\n入口：左侧边栏「JobPilot 求职助手」是唯一入口（已移除输入框下方 / 新会话首屏的小药丸）。页面内可上传简历、填写职业档案、梳理并确认求职需求、查看进度。\n\n简历：在「简历中心」上传 PDF/DOCX/TXT/MD（本地解析），自动按标题拆块并生成 128 维嵌入向量，抽取姓名、联系方式、年限、学历、技能等基本信息；简历信息参与匹配并显示相关块证据。\n\n工具：jobpilot_profile、jobpilot_plan、jobpilot_match、jobpilot_track、jobpilot_guide、jobpilot_site、jobpilot_resume。\n\n限制：只在当前电脑可见、已登录的浏览器内操作；不绕过登录、验证码或平台风控，不批量群发；每次发送消息或投递前都必须由你明确确认。匹配分是简历与 JD 文本证据的相似度，不是录用概率。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

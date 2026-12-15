@@ -1,0 +1,7 @@
+- insert:
+    - id: jobpilot
+      name: dsh-jobpilot
+      config:
+        stateFile: ''
+        maxJobs: 500
+        defaultLimit: 10

@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none">
+  <defs>
+    <linearGradient id="jpPreviewBg" x1="32" y1="18" x2="610" y2="286" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#EAF8FA"/>
+      <stop offset="1" stop-color="#D5EDF1"/>
+    </linearGradient>
+    <linearGradient id="jpPreviewAccent" x1="255" y1="105" x2="325" y2="190" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1B9BB0"/>
+      <stop offset="1" stop-color="#0C607B"/>
+    </linearGradient>
+    <filter id="jpPreviewShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#083D52" flood-opacity="0.13"/>
+    </filter>
+  </defs>
+  <rect x="1" y="1" width="638" height="298" rx="26" fill="url(#jpPreviewBg)" stroke="#B9DEE4" stroke-width="2"/>
+  <circle cx="572" cy="44" r="20" fill="#F2C25A" fill-opacity="0.55"/>
+  <circle cx="73" cy="252" r="12" fill="#16869A" fill-opacity="0.18"/>
+  <path d="M597 82l1.8 4.2 4.2 1.8-4.2 1.8-1.8 4.2-1.8-4.2-4.2-1.8 4.2-1.8 1.8-4.2Z" fill="#E3A735"/>
+  <path d="M43 43l1.5 3.5 3.5 1.5-3.5 1.5-1.5 3.5-1.5-3.5-3.5-1.5 3.5-1.5 1.5-3.5Z" fill="#16869A" fill-opacity="0.55"/>
+
+  <!-- A vague request becomes a structured brief. -->
+  <g filter="url(#jpPreviewShadow)">
+    <rect x="34" y="60" width="166" height="180" rx="16" fill="#FFFFFF" stroke="#B8DDE3" stroke-width="2"/>
+    <rect x="53" y="79" width="50" height="8" rx="4" fill="#0C607B" fill-opacity="0.9"/>
+    <rect x="109" y="79" width="70" height="8" rx="4" fill="#B8DDE3"/>
+    <rect x="53" y="104" width="128" height="5" rx="2.5" fill="#CBDFE4"/>
+    <rect x="53" y="119" width="99" height="5" rx="2.5" fill="#CBDFE4"/>
+    <rect x="53" y="142" width="47" height="19" rx="9.5" fill="#D9F2EF" stroke="#78C4CA" stroke-width="1.5"/>
+    <rect x="108" y="142" width="40" height="19" rx="9.5" fill="#FFF0CF" stroke="#EAC36C" stroke-width="1.5"/>
+    <rect x="53" y="174" width="128" height="5" rx="2.5" fill="#CBDFE4"/>
+    <rect x="53" y="189" width="76" height="5" rx="2.5" fill="#CBDFE4"/>
+    <rect x="53" y="211" width="92" height="13" rx="6.5" fill="#16869A" fill-opacity="0.16"/>
+  </g>
+
+  <path d="M205 150H241" stroke="#16869A" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 8"/>
+  <path d="M242 143L254 150L242 157V143Z" fill="#16869A"/>
+
+  <!-- Matching score dial. -->
+  <circle cx="290" cy="150" r="48" stroke="#C9E5E9" stroke-width="11"/>
+  <circle cx="290" cy="150" r="48" stroke="url(#jpPreviewAccent)" stroke-width="11" stroke-linecap="round" stroke-dasharray="250 302" transform="rotate(-90 290 150)"/>
+  <circle cx="290" cy="150" r="28" fill="#FFFFFF" stroke="#B8DDE3" stroke-width="2"/>
+  <path d="M290 134l4.2 10.8 10.8 4.2-10.8 4.2-4.2 10.8-4.2-10.8-10.8-4.2 10.8-4.2L290 134Z" fill="#F2B84B"/>
+  <path d="M333 108l5 5 10-11" stroke="#16869A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <path d="M343 150H371" stroke="#16869A" stroke-width="3" stroke-linecap="round"/>
+  <path d="M371 143L384 150L371 157V143Z" fill="#16869A"/>
+
+  <!-- Ranked job cards with evidence and a human confirmation step. -->
+  <g filter="url(#jpPreviewShadow)">
+    <rect x="391" y="49" width="212" height="56" rx="12" fill="#FFFFFF" stroke="#16869A" stroke-width="2.5"/>
+    <rect x="405" y="62" width="30" height="30" rx="9" fill="#D9F2EF"/>
+    <path d="M414 77l4 4 8-9" stroke="#16869A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="446" y="61" width="88" height="7" rx="3.5" fill="#0C607B" fill-opacity="0.85"/>
+    <rect x="446" y="75" width="106" height="5" rx="2.5" fill="#C5DEE3"/>
+    <rect x="446" y="86" width="64" height="5" rx="2.5" fill="#C5DEE3"/>
+    <circle cx="579" cy="77" r="13" fill="#2F9E7E"/>
+    <path d="M573 77l4 4 8-9" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <g filter="url(#jpPreviewShadow)">
+    <rect x="391" y="115" width="212" height="56" rx="12" fill="#FFFFFF" stroke="#B8DDE3" stroke-width="2"/>
+    <rect x="405" y="128" width="30" height="30" rx="9" fill="#FFF0CF"/>
+    <rect x="412" y="136" width="16" height="4" rx="2" fill="#D89A22"/>
+    <rect x="412" y="146" width="10" height="4" rx="2" fill="#D89A22"/>
+    <rect x="446" y="127" width="76" height="7" rx="3.5" fill="#0C607B" fill-opacity="0.75"/>
+    <rect x="446" y="141" width="100" height="5" rx="2.5" fill="#C5DEE3"/>
+    <rect x="446" y="152" width="56" height="5" rx="2.5" fill="#C5DEE3"/>
+    <circle cx="579" cy="143" r="13" fill="#E3A735"/>
+    <path d="M579 136v8M579 149v1" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+
+  <g filter="url(#jpPreviewShadow)">
+    <rect x="391" y="181" width="212" height="56" rx="12" fill="#FFFFFF" stroke="#B8DDE3" stroke-width="2"/>
+    <rect x="405" y="194" width="30" height="30" rx="9" fill="#E9EDF0"/>
+    <rect x="412" y="202" width="16" height="4" rx="2" fill="#8CA3AE"/>
+    <rect x="412" y="212" width="10" height="4" rx="2" fill="#8CA3AE"/>
+    <rect x="446" y="193" width="84" height="7" rx="3.5" fill="#0C607B" fill-opacity="0.6"/>
+    <rect x="446" y="207" width="95" height="5" rx="2.5" fill="#C5DEE3"/>
+    <rect x="446" y="218" width="51" height="5" rx="2.5" fill="#C5DEE3"/>
+    <circle cx="579" cy="209" r="13" fill="#9EB4BD"/>
+    <path d="M573 209h12" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+
+  <g filter="url(#jpPreviewShadow)">
+    <rect x="230" y="241" width="244" height="35" rx="17.5" fill="#0C5C78"/>
+    <circle cx="254" cy="258.5" r="10" fill="#E8FAFB"/>
+    <path d="M249 258.5l4 4 7-8" stroke="#0C5C78" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="274" y="253" width="104" height="6" rx="3" fill="#D5F0F3"/>
+    <rect x="274" y="264" width="162" height="4" rx="2" fill="#8CCBD5"/>
+    <path d="M440 258l4-4 4 4-4 4-4-4Z" fill="#F2B84B"/>
+  </g>
+</svg>
