@@ -183,4 +183,4 @@ $node = "$env:DSH_HOME\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\no
 https://github.com/dengxingzhi000/dsh-jobpilot
 ```
 
-DSH 会下载/链接该仓库并激活 `dsh-jobpilot` 这一行。若你的版本无法直接解析 GitHub 地址，可先 `git clone` 到本地，再用「添加插件」指向该目录，或让 Agent 调用 `plugin_manager`（`action: install_bundle`）。安装后左侧边栏和「设置 → 插件」中会出现 **JobPilot 求职助手**。
+DSH 会将其识别为 Git 安装地址，克隆仓库并激活 `dsh-jobpilot` 这一行。由于 bundle 就在仓库根目录，无需 `#path:` 片段；简写 `github:dengxingzhi000/dsh-jobpilot` 同样可用。编译好的 `index.js`、`client.js` 与 `lib/*.js` 已提交，因此安装后无需构建步骤、也没有运行时依赖即可使用。也可以先 `git clone` 到本地，再用「添加插件」指向该目录，或让 Agent 调用 `plugin_manager`（`action: install_bundle`）。安装后左侧边栏和「设置 → 插件」中会出现 **JobPilot 求职助手**。

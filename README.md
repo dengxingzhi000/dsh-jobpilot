@@ -161,6 +161,6 @@ This repository root **is** the installable bundle: it contains `package.json`, 
 https://github.com/dengxingzhi000/dsh-jobpilot
 ```
 
-DSH links/downloads the repo and activates the `dsh-jobpilot` row. If your build does not resolve a plain GitHub URL, paste the same URL with a `#subdirectory=` hint only when the bundle lives in a subfolder — here it does not, so the URL above is the whole spec. You can also install a local checkout with the agent tool `plugin_manager` / `action: install_bundle`, or **Plugins → Add plugin** pointing at the cloned directory.
+DSH recognizes this as a Git install spec, clones the repo and activates the `dsh-jobpilot` row. Because the bundle sits at the repository root, no `#path:` fragment is needed. The shorthand `github:dengxingzhi000/dsh-jobpilot` is accepted too. Compiled `index.js`, `client.js` and `lib/*.js` are committed, so the plugin runs immediately with no build step or runtime dependencies. You can also install a local checkout with the agent tool `plugin_manager` / `action: install_bundle`, or **Plugins → Add plugin** pointing at the cloned directory.
 
 After installation the plugin appears as **JobPilot job assistant** in the left sidebar and in **Settings → Plugins**.
