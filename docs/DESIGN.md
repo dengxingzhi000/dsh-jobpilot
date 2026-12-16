@@ -154,3 +154,11 @@ request_approval → pending ──confirm_approval(userQuote非空)──> conf
 - **TypeScript**：`src/**/*.ts` 是唯一 source of truth，`tsconfig.json`（ES2022 / NodeNext / moduleDetection legacy / `strict:true`）用 `tsc -p tsconfig.json` 生成根目录 `index.js/client.js/lib/*.js`（`noEmitOnError`）。全部模块都已类型化，仓库内没有 `@ts-nocheck` / `@ts-ignore` / `@ts-expect-error`。client 侧因是 AMD bundle：文件里不得出现任何 `export` 语句（否则浏览器模块加载器语法错误），测试有断言守护。devDependencies 只有 `typescript` + `@types/node`，构建期使用，不是运行时依赖。
 - **入口只有两个 slot**：`sidebar.panellist`（id `jobpilot`）与 `main`（key `jobpilot`）；原来的 `conversation.composer.dock` / `conversation.hero.options` 已删除，其「梳理需求 / 填写档案 / 查看进度」功能迁移为看板顶部操作条与页内表单（`POST /api/dsh-jobpilot/action`）。
 - **空状态也显示简历中心**：`resumeCardNode()` 被数据分支与空状态分支共用；表单状态（`profileFormPanel` / `planFormPanel` / `actionBar`）提升到组件作用域，两个分支都能直接建档、写需求、上传简历。
+
+## 第六轮：平台选择、综合分析、常设授权
+
+- **检索平台**：`state.preferences`（`platforms` / `platformMode`）由看板「检索与授权」或 `jobpilot_preferences` 维护。`platformMode:'all'` 是全网对照（所有 `SITE_PROFILES` 都搜同一批关键词），`'selected'` 只搜勾选站点。写入口页会校验站点 id 必须存在于 `SITE_PROFILES`，未知 id 直接报错而不是静默忽略。
+- **交接提示词**：`build_handoff` 现在把范围写成明确句子（`全网对照：依次在 …` 或 `只在这些平台检索：…`），并要求 Agent **结合简历的学历、工作年限、项目与技能**逐条判断，`reasons` 里必须说明是哪些证据支撑，学历/年限明显不达标时禁止给高分——避免只按标题关键词给分。
+- **常设授权（autoOutreach）**：默认关闭。开启后 `request_approval` 在同时满足 ①分数 ≥ `autoOutreachMinScore` ②有简历（若 `autoOutreachRequireResume`）③本会话 `approval.auto === true` 的数量 < `autoOutreachMaxPerRun` 时，**直接生成 `status:'confirmed'` 的审批**并标记 `auto:true`，附上触发分数与授权原话，`record_sent` 仍需页面证据。任一条件不满足就退回逐条确认（`status:'pending'`）。
+- **为什么仍然安全**：常设授权是用户本人在看板显式打开的可撤销开关，不是默认行为；它只省掉"逐条问"，不放宽"要有简历""单次上限""低于阈值仍需确认""遇登录/验证码停止"这四道约束；每次自动发送都留 `auto:true` 记录，可审计。
+- **回归测试**：`host.test.mjs` 覆盖平台校验、阈值门、单次上限、无简历拒绝、关闭后恢复逐条确认；看板 `overview` 同时返回 `preferences` 与 `sites` 供 UI 渲染。

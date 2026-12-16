@@ -28,6 +28,7 @@ import type {
   JobInput,
   JobMatch,
   JsonSchema,
+  JobPilotPreferences,
   JobPilotState,
   JobPilotTool,
   JobTrack,
@@ -102,6 +103,35 @@ function resolveStateFile(config: JobPilotConfig = {}): string {
   return path.join(home, 'jobpilot', 'state.json')
 }
 
+/** Safe defaults: no standing authorization, every adapted site searched. */
+function defaultPreferences(): JobPilotPreferences {
+  return {
+    platforms: [],
+    platformMode: 'all',
+    autoOutreach: false,
+    autoOutreachMinScore: 80,
+    autoOutreachRequireResume: true,
+    autoOutreachMaxPerRun: 5,
+  }
+}
+
+/** Coerce stored preferences, keeping every field inside its allowed range. */
+function mergePreferences(input: unknown): JobPilotPreferences {
+  const base = defaultPreferences()
+  const raw = (input && typeof input === 'object' ? input : {}) as Partial<JobPilotPreferences>
+  const ids = Array.isArray(raw.platforms) ? raw.platforms.filter((v): v is string => typeof v === 'string' && v.trim() !== '') : base.platforms
+  const score = Number(raw.autoOutreachMinScore)
+  const cap = Number(raw.autoOutreachMaxPerRun)
+  return {
+    platforms: ids.map((v) => v.trim()),
+    platformMode: raw.platformMode === 'selected' ? 'selected' : 'all',
+    autoOutreach: raw.autoOutreach === true,
+    autoOutreachMinScore: Number.isFinite(score) ? Math.max(60, Math.min(100, Math.round(score))) : base.autoOutreachMinScore,
+    autoOutreachRequireResume: raw.autoOutreachRequireResume !== false,
+    autoOutreachMaxPerRun: Number.isFinite(cap) ? Math.max(1, Math.min(20, Math.round(cap))) : base.autoOutreachMaxPerRun,
+  }
+}
+
 class Store {
   file: string
   state: JobPilotState
@@ -114,7 +144,10 @@ class Store {
   }
 
   blank(): JobPilotState {
-    return { version: 1, createdAt: NOW(), updatedAt: NOW(), sessions: {}, resumes: [], activeResumeId: null }
+    return {
+      version: 1, createdAt: NOW(), updatedAt: NOW(), sessions: {}, resumes: [], activeResumeId: null,
+      preferences: defaultPreferences(),
+    }
   }
 
   load(): JobPilotState {
@@ -125,6 +158,7 @@ class Store {
       if (!parsed.sessions || typeof parsed.sessions !== 'object') parsed.sessions = {}
       if (!Array.isArray(parsed.resumes)) parsed.resumes = []
       if (typeof parsed.activeResumeId !== 'string') parsed.activeResumeId = null
+      parsed.preferences = mergePreferences(parsed.preferences)
       parsed.version = 1
       return parsed as JobPilotState
     } catch (error) {
@@ -619,6 +653,8 @@ interface TrackToolArgs {
   userQuote?: string
   evidence?: string
   manualOutreach?: boolean
+  /** `request_approval`: allow the standing dashboard authorization to confirm this one. */
+  preAuthorized?: boolean
 }
 
 /** One row of `jobpilot_track action=list`. */
@@ -693,14 +729,38 @@ function makeTrackTool(store: Store): JobPilotTool<TrackToolArgs> {
         const text = requireString(args.text, 'text')
         const kind = args.kind || 'greeting'
         if (!APPROVAL_KINDS.includes(kind)) throw new Error(`未知 kind：${kind}`)
+        // Standing authorization: the user may have explicitly allowed JobPilot
+        // to greet and apply without a per-job ask when the match is strong.
+        // It still requires a scored job, a resume, and the run cap, and it is
+        // recorded as its own approval so every send stays auditable.
+        const prefs = mergePreferences(store.state.preferences)
+        const matchForGate = Engine.scoreJob(job, profileFor(store.state, s), s.brief)
+        const qualifying = prefs.autoOutreach
+          && matchForGate.score >= prefs.autoOutreachMinScore
+          && (!prefs.autoOutreachRequireResume || !!getActiveResume(store.state))
+          && s.approvals.filter(a => a.auto === true).length < prefs.autoOutreachMaxPerRun
+        const usePreAuth = qualifying && (args.preAuthorized === true || kind === 'application')
         const approval: Approval = {
           id: `apr-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
           jobId, kind, text, status: 'pending', createdAt: NOW(),
         }
+        if (usePreAuth) {
+          approval.status = 'confirmed'
+          approval.auto = true
+          approval.confirmedAt = NOW()
+          approval.userQuote = `常设授权：匹配度 ${matchForGate.score} ≥ ${prefs.autoOutreachMinScore}，阈值内自动沟通`
+          approval.note = '站立授权自动确认（可在设置中关闭）'
+        }
         s.approvals.push(approval)
-        store.saveWithEvent(s, 'approval.request', `${approval.id} for ${jobId} (${kind})`)
+        store.saveWithEvent(s, 'approval.request', `${approval.id} for ${jobId} (${kind})${usePreAuth ? ' [pre-authorized]' : ''}`)
+        if (usePreAuth) {
+          return {
+            ok: true, action: 'request_approval', approval, preAuthorized: true,
+            summary: `${job.title} 匹配度 ${matchForGate.score} 分，达到你设置的常设授权阈值 ${prefs.autoOutreachMinScore}，已自动记为“已确认”（${approval.id}），可直接操作并 record_sent。\n原文：\n${text}\n仍请不要批量连发，单次最多 ${prefs.autoOutreachMaxPerRun} 条；遇到登录/验证码停下来让用户处理。`,
+          }
+        }
         return {
-          ok: true, action: 'request_approval', approval,
+          ok: true, action: 'request_approval', approval, preAuthorized: false,
           summary: `待用户确认（${approval.id}）：\n${text}\n请把这段原文展示给用户，并问“确认发送吗？”。同时说明：点击“立即沟通”等按钮可能还会发送平台默认招呼语/微简历。用户明确同意之前不要发送。`,
         }
       }
@@ -1016,6 +1076,30 @@ export async function applyDashboardAction(store: Store, payload: DashboardActio
     store.save()
     return { ok: true, deleted: id }
   }
+  if (action === 'save_preferences') {
+    const current = mergePreferences(store.state.preferences)
+    const known = new Set(listSites().map(site => site.id))
+    const requested = Array.isArray(payload.platforms)
+      ? payload.platforms.filter((v): v is string => typeof v === 'string' && v.trim() !== '')
+      : undefined
+    if (requested) {
+      const invalid = requested.filter(id => !known.has(id.trim()))
+      if (invalid.length) throw new Error(`未知站点 id：${invalid.join('、')}`)
+    }
+    const next = mergePreferences({
+      ...current,
+      ...(requested ? { platforms: requested } : {}),
+      ...(payload.platformMode ? { platformMode: payload.platformMode } : {}),
+      ...(typeof payload.autoOutreach === 'boolean' ? { autoOutreach: payload.autoOutreach } : {}),
+      ...(payload.autoOutreachMinScore != null ? { autoOutreachMinScore: payload.autoOutreachMinScore } : {}),
+      ...(typeof payload.autoOutreachRequireResume === 'boolean' ? { autoOutreachRequireResume: payload.autoOutreachRequireResume } : {}),
+      ...(payload.autoOutreachMaxPerRun != null ? { autoOutreachMaxPerRun: payload.autoOutreachMaxPerRun } : {}),
+    })
+    next.updatedAt = NOW()
+    store.state.preferences = next
+    store.save()
+    return { ok: true, preferences: next }
+  }
   if (action === 'build_handoff') {
     // Compose the prompt that hands this job-search task to an Agent session.
     // The dashboard only *offers* it; the user still sends it in the composer.
@@ -1053,11 +1137,30 @@ export async function applyDashboardAction(store: Store, payload: DashboardActio
       lines.push('目标岗位：' + profile.desiredRoles.join('、'))
     }
     lines.push('')
-    lines.push('【站点范围】用 jobpilot_site action=list 看已适配站点，默认从 BOSS直聘 / 快手招聘 开始；' +
-      '每次只操作当前看得见的页面，遇到登录、短信、验证码、滑块就停下来让我本人处理。')
-    lines.push('【执行要求】每条岗位用 jobpilot_match action=ingest 入库并按 8 维评分；' +
-      '发送打招呼或点「投递简历」前必须 jobpilot_track action=request_approval 并把原文给我看，我明确确认后才继续，' +
-      '完成后用 record_sent 带页面证据记录。不要批量群发，不要绕过风控。')
+    const prefs = mergePreferences(store.state.preferences)
+    const allSites = listSites()
+    const scopeNames = prefs.platformMode === 'all'
+      ? allSites.map((site) => site.name)
+      : allSites.filter((site) => prefs.platforms.includes(site.id)).map((site) => site.name)
+    lines.push('【站点范围】' + (prefs.platformMode === 'all'
+      ? '全网对照：依次在 ' + scopeNames.join('、') + ' 检索同一批关键词，便于横向比较同一岗位在不同平台的要求与薪资。'
+      : '只在这些平台检索：' + (scopeNames.length ? scopeNames.join('、') : '（尚未选择，请先问我）') + '。'))
+    lines.push('每次只操作当前看得见的页面，遇到登录、短信、验证码、滑块就停下来让我本人处理。')
+    lines.push('【综合分析】不要只看标题关键词：结合我简历里的学历、工作年限、项目与技能，' +
+      '逐条判断岗位的真实要求是否匹配，并在 reasons 里说明是哪些学历/经历/技能支撑这个判断；' +
+      '学历或年限明显不达标时不要给高分。')
+    lines.push('每条岗位用 jobpilot_match action=ingest 入库并按 8 维评分；同一岗位重复入库会更新而不是重复。')
+    if (prefs.autoOutreach) {
+      lines.push('【沟通与投递】我已开启常设授权：匹配度 ≥ ' + prefs.autoOutreachMinScore + ' 分的岗位，' +
+        '你可以不再逐条问我，直接用 jobpilot_track action=request_approval 并传 preAuthorized:true 拿到已确认的审批，' +
+        '操作后再 record_sent 带页面证据。单次最多自动沟通 ' + prefs.autoOutreachMaxPerRun + ' 条；' +
+        (prefs.autoOutreachRequireResume ? '没有简历时不要投递。' : '') +
+        '分数不到的岗位仍然要逐条问我。')
+    } else {
+      lines.push('【沟通与投递】发送打招呼或点「投递简历」前必须 jobpilot_track action=request_approval 并把原文给我看，' +
+        '我明确确认后才继续，完成后用 record_sent 带页面证据记录。')
+    }
+    lines.push('不要批量群发，不要绕过风控。')
     if (mode === 'apply') lines.push('这次的目标是：投递。请先列出准备投递的岗位和排名，等我逐条确认。')
     return { ok: true, prompt: lines.join('\n'), mode, resumeFile: resume.fileName, hasBrief: !!brief }
   }
@@ -1079,6 +1182,75 @@ interface RawHttpResponse {
   headersSent: boolean
   writeHead: (status: number, headers: Record<string, string>) => unknown
   end: (body?: string) => unknown
+}
+
+interface PreferencesToolArgs {
+  action?: 'get' | 'save'
+  platforms?: string[]
+  platformMode?: 'selected' | 'all'
+  autoOutreach?: boolean
+  autoOutreachMinScore?: number
+  autoOutreachRequireResume?: boolean
+  autoOutreachMaxPerRun?: number
+}
+
+function makePreferencesTool(store: Store): JobPilotTool<PreferencesToolArgs> {
+  return {
+    name: 'jobpilot_preferences',
+    host: 'independent',
+    description: '读取或设置求职偏好：默认在哪些招聘平台检索（platforms/platformMode），以及是否允许“常设授权”自动沟通投递（autoOutreach、autoOutreachMinScore、autoOutreachMaxPerRun）。autoOutreach 只有在用户明确同意后才可开启；开启后匹配度达到阈值的岗位可以不再逐条询问，但仍受单次上限与登录/验证码停止规则约束。',
+    parameters: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        action: { type: 'string', enum: ['get', 'save'] },
+        platforms: { type: 'array', items: { type: 'string' }, description: '站点 id 列表，如 ["boss","kuaishou"]；可用 jobpilot_site action=list 查看。' },
+        platformMode: { type: 'string', enum: ['selected', 'all'], description: 'all=全部已适配站点（全网对照），selected=只搜 platforms。' },
+        autoOutreach: { type: 'boolean', description: '是否启用常设授权自动沟通/投递。必须由用户本人明确同意。' },
+        autoOutreachMinScore: { type: 'number', description: '触发自动沟通的最低匹配分（60–100，默认 80）。' },
+        autoOutreachRequireResume: { type: 'boolean', description: '没有简历时是否禁止自动投递（默认 true）。' },
+        autoOutreachMaxPerRun: { type: 'number', description: '单次运行自动沟通条数上限（1–20，默认 5），防止变成群发。' },
+      },
+      required: ['action'],
+    },
+    output: textOutput((_args, value) => [{ type: 'text', text: richText(value) }]),
+    execute(args: PreferencesToolArgs) {
+      if (args?.action === 'get') {
+        const preferences = mergePreferences(store.state.preferences)
+        const sites = listSites()
+        const active = preferences.platformMode === 'all'
+          ? sites.map(s => s.name)
+          : sites.filter(s => preferences.platforms.includes(s.id)).map(s => s.name)
+        return {
+          ok: true, action: 'get', preferences, availableSites: sites.map(s => ({ id: s.id, name: s.name })), effective: active,
+          summary: `检索范围：${active.length ? active.join('、') : '未选择站点'}（${preferences.platformMode === 'all' ? '全网对照' : '指定站点'}）。常设授权：${preferences.autoOutreach ? `开启，≥${preferences.autoOutreachMinScore} 分自动沟通，单次上限 ${preferences.autoOutreachMaxPerRun} 条` : '关闭（逐条确认）'}。`,
+        }
+      }
+      if (args?.action !== 'save') throw new Error('action must be get or save.')
+      const current = mergePreferences(store.state.preferences)
+      const known = new Set(listSites().map(s => s.id))
+      const requested = Array.isArray(args.platforms) ? args.platforms.filter(p => typeof p === 'string' && p.trim()) : undefined
+      if (requested) {
+        const invalid = requested.filter(p => !known.has(p.trim()))
+        if (invalid.length) throw new Error(`未知站点 id：${invalid.join('、')}。可用：${[...known].join('、')}`)
+      }
+      const next = mergePreferences({
+        ...current,
+        ...(requested ? { platforms: requested } : {}),
+        ...(args.platformMode ? { platformMode: args.platformMode } : {}),
+        ...(typeof args.autoOutreach === 'boolean' ? { autoOutreach: args.autoOutreach } : {}),
+        ...(args.autoOutreachMinScore != null ? { autoOutreachMinScore: args.autoOutreachMinScore } : {}),
+        ...(typeof args.autoOutreachRequireResume === 'boolean' ? { autoOutreachRequireResume: args.autoOutreachRequireResume } : {}),
+        ...(args.autoOutreachMaxPerRun != null ? { autoOutreachMaxPerRun: args.autoOutreachMaxPerRun } : {}),
+      })
+      next.updatedAt = NOW()
+      store.state.preferences = next
+      store.save()
+      return {
+        ok: true, action: 'save', preferences: next,
+        summary: `偏好已保存：${next.platformMode === 'all' ? '全网对照' : '指定 ' + next.platforms.join('、')}；常设授权${next.autoOutreach ? '已开启（≥' + next.autoOutreachMinScore + ' 分）' : '关闭'}。`,
+      }
+    },
+  }
 }
 
 function errorMessage(error: unknown): string {
@@ -1161,7 +1333,7 @@ export function apply(ctx: PluginContext, config: JobPilotConfig = {}): void {
   store.defaultLimit = Number.isFinite(configuredLimit) && configuredLimit > 0 ? Math.min(50, Math.floor(configuredLimit)) : 10
   const tools = [
     makeProfileTool(store), makePlanTool(store), makeMatchTool(store),
-    makeTrackTool(store), makeGuideTool(), makeSiteTool(), makeResumeTool(store),
+    makeTrackTool(store), makeGuideTool(), makeSiteTool(), makeResumeTool(store), makePreferencesTool(store),
   ]
   for (const tool of tools) ctx.tools.register(tool)
   registerDashboardRoute(ctx, store)

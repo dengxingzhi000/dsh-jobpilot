@@ -222,6 +222,22 @@
                 'dash.notice.runNeedResume': '先上传简历，Agent 才能在投递时使用。',
                 'dash.handoff.title': '把任务交给 Agent',
                 'dash.handoff.hint': '会新建一个会话并把简历、需求、站点范围与安全边界一起发过去；Agent 用 computer use 在你看得见的浏览器里操作。',
+                'dash.prefs.title': '检索与授权',
+                'dash.prefs.platforms': '检索平台',
+                'dash.prefs.all': '全网对照',
+                'dash.prefs.selected': '只选这些',
+                'dash.prefs.allHint': '同一批关键词在所有已适配平台各搜一遍，方便横向比较。',
+                'dash.prefs.selectedHint': '只在勾选的平台检索，速度更快、结果更集中。',
+                'dash.prefs.auto': '常设授权：匹配度高时自动沟通并投递',
+                'dash.prefs.autoOn': '已开启',
+                'dash.prefs.autoOff': '关闭（逐条确认）',
+                'dash.prefs.autoHint': '开启后，达到阈值的岗位不再逐条问你，直接打招呼并尝试投递；分数不到的仍需你确认。可随时关闭。',
+                'dash.prefs.threshold': '触发分数',
+                'dash.prefs.maxPerRun': '单次最多',
+                'dash.prefs.save': '保存设置',
+                'dash.prefs.saved': '设置已保存。',
+                'dash.prefs.noneSelected': '还没有选择平台，会按全网对照执行。',
+                'dash.prefs.needResume': '没有简历时不会自动投递。',
                 'dash.action.saving': '处理中…',
                 'dash.notice.profileSaved': '职业档案已保存。',
                 'dash.notice.planCreated': '求职需求已生成，确认后即可用于搜索与评分。',
@@ -429,6 +445,22 @@
                 'dash.notice.runNeedResume': 'Upload a resume first so the agent can attach it when applying.',
                 'dash.handoff.title': 'Hand this task to the agent',
                 'dash.handoff.hint': 'Creates a session and sends the resume, brief, site scope and safety limits along with it; the agent uses computer use in the browser you can see.',
+                'dash.prefs.title': 'Search & authorization',
+                'dash.prefs.platforms': 'Platforms',
+                'dash.prefs.all': 'All sites',
+                'dash.prefs.selected': 'Selected only',
+                'dash.prefs.allHint': 'Runs the same queries on every adapted site so results can be compared side by side.',
+                'dash.prefs.selectedHint': 'Searches only the ticked platforms — faster and more focused.',
+                'dash.prefs.auto': 'Standing authorization: auto-contact and apply when the match is strong',
+                'dash.prefs.autoOn': 'Enabled',
+                'dash.prefs.autoOff': 'Off (ask each time)',
+                'dash.prefs.autoHint': 'When on, jobs at or above the threshold are greeted and applied without a per-job ask; lower scores still require your confirmation. Can be turned off at any time.',
+                'dash.prefs.threshold': 'Threshold',
+                'dash.prefs.maxPerRun': 'Max per run',
+                'dash.prefs.save': 'Save settings',
+                'dash.prefs.saved': 'Settings saved.',
+                'dash.prefs.noneSelected': 'No platform selected; all sites will be searched.',
+                'dash.prefs.needResume': 'Nothing is applied automatically without a resume.',
                 'dash.action.saving': 'Working…',
                 'dash.notice.profileSaved': 'Career profile saved.',
                 'dash.notice.planCreated': 'Job-search brief created. Confirm it to use for search and scoring.',
@@ -851,6 +883,10 @@
                 const [form, setForm] = React.useState(null);
                 const [profileForm, setProfileForm] = React.useState({});
                 const [planText, setPlanText] = React.useState('');
+                const [prefsForm, setPrefsForm] = React.useState({
+                    platforms: [], platformMode: 'all', autoOutreach: false,
+                    autoOutreachMinScore: 80, autoOutreachRequireResume: true, autoOutreachMaxPerRun: 5,
+                });
                 const [showChunks, setShowChunks] = React.useState(false);
                 const fileRef = React.useRef(null);
                 const sessionMap = props.useSessions ? props.useSessions((state) => state.byId) : null;
@@ -1054,6 +1090,29 @@
                     if (result)
                         toast(t('dash.notice.planConfirmed'), false);
                 };
+                const openPreferences = () => {
+                    const p = (overview && overview.preferences) || {
+                        platforms: [], platformMode: 'all', autoOutreach: false,
+                        autoOutreachMinScore: 80, autoOutreachRequireResume: true, autoOutreachMaxPerRun: 5,
+                    };
+                    setPrefsForm({ ...p, platforms: [...p.platforms] });
+                    setForm('prefs');
+                };
+                const submitPreferences = async () => {
+                    const result = await postAction({
+                        type: 'save_preferences',
+                        platformMode: prefsForm.platformMode,
+                        platforms: prefsForm.platforms,
+                        autoOutreach: prefsForm.autoOutreach,
+                        autoOutreachMinScore: prefsForm.autoOutreachMinScore,
+                        autoOutreachRequireResume: prefsForm.autoOutreachRequireResume,
+                        autoOutreachMaxPerRun: prefsForm.autoOutreachMaxPerRun,
+                    });
+                    if (result) {
+                        setForm(null);
+                        toast(t('dash.prefs.saved'), false);
+                    }
+                };
                 // Hand the prepared task to a real Agent session. The dashboard only
                 // composes and delivers the prompt; the Agent does the computer use.
                 const handoff = async (mode) => {
@@ -1091,9 +1150,39 @@
                 const profileFormPanel = form === 'profile' ? h('div', { className: 'dsh-jp-card dsh-jp-form', key: 'profile-form' }, h('div', { className: 'dsh-jp-card-head' }, h('h2', { className: 'dsh-jp-card-title' }, t('dash.form.profile.title')), h('button', { type: 'button', className: 'dsh-jp-linkbtn', onClick: () => setForm(null) }, t('dash.action.close'))), h('p', { className: 'dsh-jp-note' }, t('dash.form.profile.hint')), h('div', { className: 'dsh-jp-formgrid' }, profileFieldInput('dash.form.rawDescription', 'rawDescription', { area: true, wide: true }), profileFieldInput('dash.form.desiredRoles', 'desiredRoles'), profileFieldInput('dash.form.currentTitle', 'currentTitle'), profileFieldInput('dash.form.yearsExperience', 'yearsExperience', { type: 'number' }), profileFieldInput('dash.form.education', 'education'), profileFieldInput('dash.form.skills', 'skills'), profileFieldInput('dash.form.cities', 'cities'), profileFieldInput('dash.form.minSalary', 'minMonthlySalaryK', { type: 'number' }), profileFieldInput('dash.form.targetSalary', 'targetMonthlySalaryK', { type: 'number' }), profileFieldInput('dash.form.dealbreakers', 'dealbreakers')), h('div', { className: 'dsh-jp-formactions' }, h('button', { type: 'button', className: 'dsh-jp-actionbtn', onClick: () => setForm(null), disabled: busy }, t('dash.action.cancel')), h('button', { type: 'button', className: 'dsh-jp-actionbtn', 'data-primary': 'true', onClick: submitProfileForm, disabled: busy }, busy ? t('dash.action.saving') : t('dash.action.save')))) : null;
                 const planFormPanel = form === 'plan' ? h('div', { className: 'dsh-jp-card dsh-jp-form', key: 'plan-form' }, h('div', { className: 'dsh-jp-card-head' }, h('h2', { className: 'dsh-jp-card-title' }, t('dash.form.plan.title')), h('button', { type: 'button', className: 'dsh-jp-linkbtn', onClick: () => setForm(null) }, t('dash.action.close'))), h('p', { className: 'dsh-jp-note' }, t('dash.form.plan.hint')), h('textarea', { className: 'dsh-jp-input', value: planText, placeholder: t('dash.form.plan.placeholder'), rows: 3, onChange: (event) => setPlanText(event.target.value) }), h('div', { className: 'dsh-jp-formactions' }, h('button', { type: 'button', className: 'dsh-jp-actionbtn', onClick: () => setForm(null), disabled: busy }, t('dash.action.cancel')), h('button', { type: 'button', className: 'dsh-jp-actionbtn', 'data-primary': 'true', onClick: submitPlanForm, disabled: busy || !planText.trim() }, busy ? t('dash.action.saving') : t('dash.action.save')))) : null;
                 const actionBar = h('div', { className: 'dsh-jp-actionbar' }, h('button', { type: 'button', className: 'dsh-jp-actionbtn', onClick: openProfileForm, disabled: busy }, t('dash.action.profile')), h('button', { type: 'button', className: 'dsh-jp-actionbtn', onClick: () => setForm('plan'), disabled: busy }, t('dash.action.plan')), h('button', { type: 'button', className: 'dsh-jp-actionbtn', onClick: () => { if (fileRef.current)
-                        fileRef.current.click(); }, disabled: busy }, t('dash.action.upload')), canConfirmPlan
+                        fileRef.current.click(); }, disabled: busy }, t('dash.action.upload')), h('button', { type: 'button', className: 'dsh-jp-actionbtn', onClick: openPreferences, disabled: busy }, t('dash.prefs.title')), canConfirmPlan
                     ? h('button', { type: 'button', className: 'dsh-jp-actionbtn', 'data-primary': 'true', onClick: confirmPlan, disabled: busy }, t('dash.action.confirmPlan'))
                     : null, h('button', { type: 'button', className: 'dsh-jp-actionbtn', 'data-primary': 'true', onClick: () => handoff('search'), disabled: busy }, t('dash.action.run')), h('button', { type: 'button', className: 'dsh-jp-actionbtn', onClick: () => handoff('apply'), disabled: busy }, t('dash.action.apply')));
+                const preferencePanel = form === 'prefs' ? h('div', { className: 'dsh-jp-card dsh-jp-form', key: 'prefs-form' }, h('div', { className: 'dsh-jp-card-head' }, h('h2', { className: 'dsh-jp-card-title' }, t('dash.prefs.title')), h('button', { type: 'button', className: 'dsh-jp-linkbtn', onClick: () => setForm(null) }, t('dash.action.close'))), h('div', { className: 'dsh-jp-formfield', 'data-wide': 'true' }, h('span', { className: 'dsh-jp-formlabel' }, t('dash.prefs.platforms')), h('div', { className: 'dsh-jp-actionbar', style: { margin: '2px 0 6px' } }, h('button', {
+                    type: 'button', className: 'dsh-jp-actionbtn', 'data-primary': prefsForm.platformMode === 'all' ? 'true' : undefined,
+                    'aria-pressed': prefsForm.platformMode === 'all',
+                    onClick: () => setPrefsForm((old) => ({ ...old, platformMode: 'all' })),
+                }, t('dash.prefs.all')), h('button', {
+                    type: 'button', className: 'dsh-jp-actionbtn', 'data-primary': prefsForm.platformMode === 'selected' ? 'true' : undefined,
+                    'aria-pressed': prefsForm.platformMode === 'selected',
+                    onClick: () => setPrefsForm((old) => ({ ...old, platformMode: 'selected' })),
+                }, t('dash.prefs.selected'))), h('p', { className: 'dsh-jp-note', style: { margin: '0 0 6px' } }, prefsForm.platformMode === 'all' ? t('dash.prefs.allHint') : t('dash.prefs.selectedHint')), h('div', { className: 'dsh-jp-chips' }, (overview && overview.sites ? overview.sites : []).map((site) => {
+                    const on = prefsForm.platforms.includes(site.id);
+                    return h('button', {
+                        key: site.id, type: 'button',
+                        className: 'dsh-jp-chip', 'data-tone': on ? 'success' : '',
+                        'aria-pressed': on,
+                        style: { cursor: 'pointer', border: '1px solid var(--dsw-alias-border-l1)', background: 'transparent', font: 'inherit', fontSize: '11px' },
+                        onClick: () => setPrefsForm((old) => ({
+                            ...old,
+                            platforms: old.platforms.includes(site.id) ? old.platforms.filter((x) => x !== site.id) : [...old.platforms, site.id],
+                        })),
+                    }, (on ? '✓ ' : '') + site.name);
+                }))), h('div', { className: 'dsh-jp-divider' }), h('div', { className: 'dsh-jp-formgrid' }, h('label', { className: 'dsh-jp-formfield', 'data-wide': 'true' }, h('span', { className: 'dsh-jp-formlabel' }, h('input', {
+                    type: 'checkbox', checked: prefsForm.autoOutreach,
+                    onChange: (event) => setPrefsForm((old) => ({ ...old, autoOutreach: event.target.checked })),
+                }), ' ' + t('dash.prefs.auto') + ' · ' + (prefsForm.autoOutreach ? t('dash.prefs.autoOn') : t('dash.prefs.autoOff'))), h('p', { className: 'dsh-jp-note', style: { margin: '2px 0 0' } }, t('dash.prefs.autoHint'))), h('label', { className: 'dsh-jp-formfield' }, h('span', { className: 'dsh-jp-formlabel' }, t('dash.prefs.threshold') + '（≥）'), h('input', {
+                    className: 'dsh-jp-input', type: 'number', min: 60, max: 100, value: String(prefsForm.autoOutreachMinScore),
+                    onChange: (event) => setPrefsForm((old) => ({ ...old, autoOutreachMinScore: Number(event.target.value) })),
+                })), h('label', { className: 'dsh-jp-formfield' }, h('span', { className: 'dsh-jp-formlabel' }, t('dash.prefs.maxPerRun')), h('input', {
+                    className: 'dsh-jp-input', type: 'number', min: 1, max: 20, value: String(prefsForm.autoOutreachMaxPerRun),
+                    onChange: (event) => setPrefsForm((old) => ({ ...old, autoOutreachMaxPerRun: Number(event.target.value) })),
+                }))), h('div', { className: 'dsh-jp-formactions' }, h('button', { type: 'button', className: 'dsh-jp-actionbtn', onClick: () => setForm(null), disabled: busy }, t('dash.action.cancel')), h('button', { type: 'button', className: 'dsh-jp-actionbtn', 'data-primary': 'true', onClick: submitPreferences, disabled: busy }, busy ? t('dash.action.saving') : t('dash.prefs.save')))) : null;
                 let body = null;
                 if (loading && !overview) {
                     body = h('div', { className: 'dsh-jp-state' }, t('dash.loading'));
@@ -1198,11 +1287,11 @@
                     body = h(React.Fragment, null, sessions.length > 1 ? h('div', { className: 'dsh-jp-plan-switch' }, h('span', null, t('dash.choosePlan') + '：'), sessions.map((item) => h('button', {
                         key: item.id, type: 'button', className: 'dsh-jp-planbtn', 'aria-pressed': item.id === active.id,
                         onClick: () => { setSelectedId(item.id); setFilter('all'); setQuery(''); setExpanded(null); },
-                    }, titleOf(item.id)))) : null, h('div', { className: 'dsh-jp-planbar' }, h('span', null, t('dash.plan') + '：'), h('span', { className: 'dsh-jp-plan-title' }, titleOf(active.id)), h('span', { className: 'dsh-jp-plan-summary' }, brief ? brief.goalSummary : t('dash.noBrief')), active.id !== 'demo-session' && onOpenSession ? h('button', { type: 'button', className: 'dsh-jp-linkbtn', onClick: () => onOpenSession(active.id) }, t('dash.openSession')) : null), actionBar, profileFormPanel, planFormPanel, h('div', { className: 'dsh-jp-kpis' }, kpi('dash.kpi.jobs', stats.total, 'dash.kpi.jobsHint', 'brand'), kpi('dash.kpi.apply', stats.apply, 'dash.kpi.applyHint', 'success'), kpi('dash.kpi.avg', stats.averageScore, 'dash.kpi.avgHint', 'brand'), kpi('dash.kpi.top', stats.topScore, 'dash.kpi.topHint', 'success'), kpi('dash.kpi.confidence', stats.averageConfidence + '%', 'dash.kpi.confidenceHint', 'warn'), kpi('dash.kpi.queries', stats.queriesRun, 'dash.kpi.queriesHint', 'idle')), resumeCardNode(null), h('div', { className: 'dsh-jp-grid' }, briefCard, weightsCard), h('div', { className: 'dsh-jp-three' }, distributionCard, pipelineCard, activityCard), matchesCard);
+                    }, titleOf(item.id)))) : null, h('div', { className: 'dsh-jp-planbar' }, h('span', null, t('dash.plan') + '：'), h('span', { className: 'dsh-jp-plan-title' }, titleOf(active.id)), h('span', { className: 'dsh-jp-plan-summary' }, brief ? brief.goalSummary : t('dash.noBrief')), active.id !== 'demo-session' && onOpenSession ? h('button', { type: 'button', className: 'dsh-jp-linkbtn', onClick: () => onOpenSession(active.id) }, t('dash.openSession')) : null), actionBar, profileFormPanel, planFormPanel, preferencePanel, h('div', { className: 'dsh-jp-kpis' }, kpi('dash.kpi.jobs', stats.total, 'dash.kpi.jobsHint', 'brand'), kpi('dash.kpi.apply', stats.apply, 'dash.kpi.applyHint', 'success'), kpi('dash.kpi.avg', stats.averageScore, 'dash.kpi.avgHint', 'brand'), kpi('dash.kpi.top', stats.topScore, 'dash.kpi.topHint', 'success'), kpi('dash.kpi.confidence', stats.averageConfidence + '%', 'dash.kpi.confidenceHint', 'warn'), kpi('dash.kpi.queries', stats.queriesRun, 'dash.kpi.queriesHint', 'idle')), resumeCardNode(null), h('div', { className: 'dsh-jp-grid' }, briefCard, weightsCard), h('div', { className: 'dsh-jp-three' }, distributionCard, pipelineCard, activityCard), matchesCard);
                 }
                 else {
                     const emptyStart = h('div', { className: 'dsh-jp-empty' }, h('div', { className: 'dsh-jp-empty-icon' }, h(DashIcon)), h('h2', { className: 'dsh-jp-empty-title' }, t('dash.emptyTitle')), h('p', { className: 'dsh-jp-empty-body' }, t('dash.emptyBody')), h('div', { className: 'dsh-jp-steps' }, [1, 2, 3, 4].map((n) => h('div', { className: 'dsh-jp-step', key: n }, h('b', null, t('dash.emptyStep' + n)), h('span', null, t('dash.emptyStep' + n + 'd'))))), h('div', { className: 'dsh-jp-formactions', style: { justifyContent: 'center' } }, h('button', { type: 'button', className: 'dsh-jp-primary', onClick: () => setDemo(true) }, t('dash.emptyDemo'))));
-                    body = h(React.Fragment, null, profileFormPanel, planFormPanel, resumeCardNode(emptyStart));
+                    body = h(React.Fragment, null, profileFormPanel, planFormPanel, preferencePanel, resumeCardNode(emptyStart));
                 }
                 return h('div', { className: 'dsh-jp-dash', 'data-jobpilot-dashboard': 'true' }, h('style', null, DASH_CSS), h('div', { className: 'dsh-jp-dash-inner' }, h('header', { className: 'dsh-jp-hero' }, h('div', null, h('div', { className: 'dsh-jp-eyebrow' }, h('span', { className: 'dsh-jp-eyebrow-dot' }), t('dash.eyebrow')), h('h1', { className: 'dsh-jp-h1' }, t('dash.title')), h('p', { className: 'dsh-jp-sub' }, t('dash.subtitle'))), h('div', { className: 'dsh-jp-top-actions' }, overview && overview.demo ? h('span', { className: 'dsh-jp-demo-badge' }, t('dash.demo')) : null, h('span', { className: 'dsh-jp-updated' }, overview ? t('dash.updated', { time: dashClock(overview.generatedAt) }) : ''), h('button', { type: 'button', className: 'dsh-jp-btn', onClick: () => { if (fileRef.current)
                         fileRef.current.click(); }, disabled: busy }, t('dash.action.upload')), overview && overview.demo

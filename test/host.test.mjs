@@ -27,9 +27,9 @@ function setup(t, extraConfig = {}) {
 const exec = { agent: { id: 'jobpilot-test-session' } }
 const call = (env, name, args, context = exec) => env.tools.get(name).execute(args, context)
 
-test('registers seven tools and the jobpilot skill', (t) => {
+test('registers eight tools and the jobpilot skill', (t) => {
   const env = setup(t)
-  assert.deepEqual([...env.tools.keys()].sort(), ['jobpilot_guide', 'jobpilot_match', 'jobpilot_plan', 'jobpilot_profile', 'jobpilot_resume', 'jobpilot_site', 'jobpilot_track'])
+  assert.deepEqual([...env.tools.keys()].sort(), ['jobpilot_guide', 'jobpilot_match', 'jobpilot_plan', 'jobpilot_preferences', 'jobpilot_profile', 'jobpilot_resume', 'jobpilot_site', 'jobpilot_track'])
   assert.equal(env.skills.length, 1)
   assert.equal(env.skills[0].name, 'jobpilot')
   assert.ok(env.skills[0].content.includes('cua_run_code'))
@@ -355,7 +355,8 @@ test('build_handoff composes a task prompt that carries resume, brief and safety
 
   res = await invokeDashboardAction(env, { type: 'build_handoff', mode: 'search' })
   const prompt = res.json.prompt
-  assert.ok(prompt.includes('jobpilot_site action=list'), 'site scope is named')
+  assert.ok(prompt.includes('【站点范围】'), 'site scope section is present')
+  assert.ok(/BOSS直聘|快手招聘/.test(prompt), 'adapted platforms are named')
   assert.ok(prompt.includes('jobpilot_match action=ingest'), 'ingest instruction is present')
   assert.ok(prompt.includes('request_approval'), 'approval gate is stated')
   assert.ok(prompt.includes('resume.txt'), 'resume file is referenced')
@@ -366,4 +367,71 @@ test('build_handoff composes a task prompt that carries resume, brief and safety
   res = await invokeDashboardAction(env, { type: 'build_handoff', mode: 'apply' })
   assert.ok(res.json.prompt.includes('投递'), 'apply mode asks for applications')
   assert.equal(res.json.mode, 'apply')
+})
+
+test('preferences select platforms and gate the standing authorization', async (t) => {
+  const env = setup(t)
+  let prefs = await call(env, 'jobpilot_preferences', { action: 'get' })
+  assert.equal(prefs.preferences.autoOutreach, false, 'standing authorization is off by default')
+  assert.equal(prefs.preferences.platformMode, 'all')
+  assert.equal(prefs.preferences.autoOutreachMinScore, 80)
+
+  await assert.rejects(async () => call(env, 'jobpilot_preferences', { action: 'save', platforms: ['nope'] }), /未知站点/)
+  const saved = await call(env, 'jobpilot_preferences', { action: 'save', platforms: ['boss', 'kuaishou'], platformMode: 'selected', autoOutreach: true, autoOutreachMinScore: 80, autoOutreachMaxPerRun: 2 })
+  assert.equal(saved.preferences.platformMode, 'selected')
+  assert.deepEqual(saved.preferences.platforms, ['boss', 'kuaishou'])
+  assert.equal(saved.preferences.autoOutreach, true)
+
+  // A strong match is auto-confirmed under the standing authorization.
+  await call(env, 'jobpilot_profile', { action: 'save', profile: { rawDescription: '5 年前端 React TypeScript 本科', desiredRoles: ['前端开发工程师'], yearsExperience: 5, cities: ['上海'], skills: ['React', 'TypeScript'], education: '本科' } })
+  await call(env, 'jobpilot_plan', { action: 'create', requestText: '想在上海找个前端工作' })
+  await call(env, 'jobpilot_plan', { action: 'confirm', userQuote: '确认' })
+  const dataBase64 = 'data:text/plain;base64,' + Buffer.from('李雷\n求职意向：前端开发工程师\n工作年限：5年\n专业技能\nReact TypeScript').toString('base64')
+  await invokeDashboardAction(env, { type: 'upload_resume', fileName: 'resume.txt', mime: 'text/plain', dataBase64 })
+  const strong = await call(env, 'jobpilot_match', { action: 'ingest', jobs: [{ id: 'strong', title: '高级前端开发工程师', company: 'A', city: '上海', salaryText: '35-50K·16薪', experienceText: '5-10年', education: '本科', description: 'React TypeScript 前端开发，双休，大厂', tags: ['React', 'TypeScript'] }] })
+  const strongId = strong.results[0].jobId
+  assert.ok(strong.results[0].score >= 80, 'fixture should score at least 80')
+
+  const auto = await call(env, 'jobpilot_track', { action: 'request_approval', jobId: strongId, kind: 'greeting', text: '您好，我是 5 年前端。', preAuthorized: true })
+  assert.equal(auto.preAuthorized, true)
+  assert.equal(auto.approval.status, 'confirmed', 'standing authorization confirms without a per-job ask')
+  assert.equal(auto.approval.auto, true)
+
+  // Turning it off restores per-job confirmation.
+  await call(env, 'jobpilot_preferences', { action: 'save', autoOutreach: false })
+  const manual = await call(env, 'jobpilot_track', { action: 'request_approval', jobId: strongId, kind: 'greeting', text: '再来一条', preAuthorized: true })
+  assert.equal(manual.preAuthorized, false)
+  assert.equal(manual.approval.status, 'pending')
+})
+
+test('standing authorization respects the score threshold and the per-run cap', async (t) => {
+  const env = setup(t)
+  await call(env, 'jobpilot_preferences', { action: 'save', autoOutreach: true, autoOutreachMinScore: 90, autoOutreachMaxPerRun: 1 })
+  await call(env, 'jobpilot_profile', { action: 'save', profile: { desiredRoles: ['前端开发工程师'], yearsExperience: 5, skills: ['React'], education: '本科', cities: ['上海'] } })
+  // Below the threshold: still a per-job ask.
+  const weak = await call(env, 'jobpilot_match', { action: 'ingest', jobs: [{ id: 'weak', title: '销售经理', company: 'B', city: '北京', description: '渠道销售 996 大小周', tags: ['销售'] }] })
+  const weakApproval = await call(env, 'jobpilot_track', { action: 'request_approval', jobId: weak.results[0].jobId, kind: 'greeting', text: '你好', preAuthorized: true })
+  assert.equal(weakApproval.preAuthorized, false, 'below-threshold jobs still need a per-job ask')
+  assert.equal(weakApproval.approval.status, 'pending')
+
+  const b64 = 'data:text/plain;base64,' + Buffer.from('李雷\n求职意向：前端开发工程师\n工作年限：5年\n专业技能\nReact TypeScript').toString('base64')
+  await invokeDashboardAction(env, { type: 'upload_resume', fileName: 'resume.txt', mime: 'text/plain', dataBase64: b64 })
+
+  await call(env, 'jobpilot_match', { action: 'ingest', jobs: [{ id: 'good', title: '前端开发工程师', company: 'C', city: '上海', salaryText: '30-45K', experienceText: '3-5年', education: '本科', description: 'React 前端开发 双休 大厂', tags: ['React'] }] })
+  const first = await call(env, 'jobpilot_track', { action: 'request_approval', jobId: 'good', kind: 'greeting', text: '第一条', preAuthorized: true })
+  assert.equal(first.preAuthorized, true)
+  await call(env, 'jobpilot_match', { action: 'ingest', jobs: [{ id: 'good2', title: '前端开发工程师', company: 'D', city: '上海', salaryText: '30-45K', experienceText: '3-5年', education: '本科', description: 'React 前端开发 双休 大厂', tags: ['React'] }] })
+  const second = await call(env, 'jobpilot_track', { action: 'request_approval', jobId: 'good2', kind: 'greeting', text: '第二条', preAuthorized: true })
+  assert.equal(second.preAuthorized, false, 'cap stops the standing authorization from becoming a bulk blast')
+})
+
+test('standing authorization refuses to auto-apply when no resume is on file', async (t) => {
+  const env = setup(t)
+  await call(env, 'jobpilot_preferences', { action: 'save', autoOutreach: true, autoOutreachMinScore: 80 })
+  await call(env, 'jobpilot_profile', { action: 'save', profile: { desiredRoles: ['前端开发工程师'], yearsExperience: 5, skills: ['React'], education: '本科', cities: ['上海'] } })
+  const strong = await call(env, 'jobpilot_match', { action: 'ingest', jobs: [{ id: 's', title: '前端开发工程师', company: 'C', city: '上海', salaryText: '30-45K', experienceText: '3-5年', education: '本科', description: 'React 前端开发 双休 大厂', tags: ['React'] }] })
+  assert.ok(strong.results[0].score >= 80)
+  const blocked = await call(env, 'jobpilot_track', { action: 'request_approval', jobId: 's', kind: 'greeting', text: '未上传简历', preAuthorized: true })
+  assert.equal(blocked.preAuthorized, false, 'no resume means no automatic application')
+  assert.equal(blocked.approval.status, 'pending')
 })

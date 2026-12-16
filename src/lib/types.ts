@@ -397,6 +397,9 @@ export interface Approval {
   sentAt?: IsoTimestamp
   userQuote?: string
   evidence?: string
+  /** True when a standing dashboard authorization confirmed this instead of a per-job ask. */
+  auto?: boolean
+  note?: string
 }
 
 export interface SessionEvent {
@@ -516,6 +519,30 @@ export interface JobPilotState {
   sessions: Record<string, SessionState>
   resumes: ResumeRecord[]
   activeResumeId: string | null
+  /** Search/outreach preferences the user set in the dashboard. */
+  preferences?: JobPilotPreferences
+}
+
+/**
+ * User-chosen search and outreach policy. Everything here is opt-in and
+ * revocable; nothing is enabled by falling back to a default.
+ */
+export interface JobPilotPreferences {
+  /** Site ids from `jobpilot_site` to search; `['all']` means every adapted site. */
+  platforms: string[]
+  /** `all` searches every adapted site, `selected` only `platforms`. */
+  platformMode: 'selected' | 'all'
+  /**
+   * Explicit standing authorization to greet and then apply without asking
+   * again for each job, but only at or above `autoOutreachMinScore`.
+   */
+  autoOutreach: boolean
+  autoOutreachMinScore: number
+  /** Never auto-apply without a resume on file. */
+  autoOutreachRequireResume: boolean
+  /** Cap per run so a standing authorization cannot become a bulk blast. */
+  autoOutreachMaxPerRun: number
+  updatedAt?: IsoTimestamp
 }
 
 /* ------------------------------------------------------------------ */
@@ -575,4 +602,11 @@ export interface DashboardActionPayload {
   overrides?: BriefOverrides
   /** `build_handoff`: whether the Agent is asked to search or to apply. */
   mode?: 'search' | 'apply'
+  /** `save_preferences`: platform selection and standing-authorization policy. */
+  platforms?: string[]
+  platformMode?: 'selected' | 'all'
+  autoOutreach?: boolean
+  autoOutreachMinScore?: number
+  autoOutreachRequireResume?: boolean
+  autoOutreachMaxPerRun?: number
 }

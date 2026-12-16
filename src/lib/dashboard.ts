@@ -7,6 +7,22 @@
 
 import * as Engine from './engine.js'
 import { getActiveResume, summarizeResume, mergeResumeIntoProfile, scoreResumeForJob, buildResumeRecord } from './resume.js'
+import { listSites } from './sites.js'
+
+/** Same coercion the Host applies, kept here so the view model is self-contained. */
+function normalizePreferences(input: unknown): JobPilotPreferences {
+  const raw = (input && typeof input === 'object' ? input : {}) as Partial<JobPilotPreferences>
+  const score = Number(raw.autoOutreachMinScore)
+  const cap = Number(raw.autoOutreachMaxPerRun)
+  return {
+    platforms: Array.isArray(raw.platforms) ? raw.platforms.filter((v: unknown) => typeof v === 'string') : [],
+    platformMode: raw.platformMode === 'selected' ? 'selected' : 'all',
+    autoOutreach: raw.autoOutreach === true,
+    autoOutreachMinScore: Number.isFinite(score) ? Math.max(60, Math.min(100, Math.round(score))) : 80,
+    autoOutreachRequireResume: raw.autoOutreachRequireResume !== false,
+    autoOutreachMaxPerRun: Number.isFinite(cap) ? Math.max(1, Math.min(20, Math.round(cap))) : 5,
+  }
+}
 import type {
   Approval,
   ApprovalKind,
@@ -15,6 +31,7 @@ import type {
   IsoTimestamp,
   JobInput,
   JobMatch,
+  JobPilotPreferences,
   JobPilotState,
   JobTrack,
   MatchSummary,
@@ -157,6 +174,10 @@ export interface OverviewPayload {
   demo: boolean
   demoNote?: string
   resume: ResumeSummary | null
+  /** Search/outreach policy the user configured; drives the dashboard controls. */
+  preferences?: JobPilotPreferences
+  /** Adapted sites with their display names, so the UI need not hard-code them. */
+  sites?: Array<{ id: string; name: string }>
   totals: OverviewTotals
   sessions: SessionView[]
 }
@@ -324,6 +345,8 @@ export function buildOverview(state: unknown, now: Date = new Date()): OverviewP
     generatedAt: now.toISOString(),
     demo: false,
     resume,
+    preferences: normalizePreferences((state as JobPilotState)?.preferences),
+    sites: listSites().map(s => ({ id: s.id, name: s.name })),
     totals: {
       sessions: sessions.length, jobs: totalJobs, apply: totalApply, consider: totalConsider,
       verify: totalVerify, skip: totalSkip, topScore,
